@@ -15,7 +15,14 @@ public sealed class ClaudeOptions
 
     public string Model { get; set; } = "claude-sonnet-5-5";
 
-    public int MaxTokens { get; set; } = 1024;
+    /// <summary>Включает и рассуждения модели: на текущих моделях они идут в этот же лимит.</summary>
+    public int MaxTokens { get; set; } = 4096;
+
+    /// <summary>
+    /// <c>output_config.effort</c>: low/medium/high. Рассуждения на текущих моделях не выключаются,
+    /// а для пересказа чата глубокие не нужны – low экономит токены выхода.
+    /// </summary>
+    public string Effort { get; set; } = "low";
 
     /// <summary>Бюджет текста чата на один запрос, в символах. Длиннее – саммари по кускам, затем саммари саммари.</summary>
     public int MaxCharsPerRequest { get; set; } = 60_000;
@@ -122,6 +129,7 @@ public sealed class ClaudeSummarizer(
                 {
                     model = opts.Model,
                     max_tokens = opts.MaxTokens,
+                    output_config = new { effort = opts.Effort },
                     system = systemPrompt.Value,
                     messages = new[] { new { role = "user", content = input } },
                 }
