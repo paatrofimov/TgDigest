@@ -7,13 +7,14 @@ using TgDigest.Storage;
 using TgDigest.Telegram;
 
 // `--role login` – один раз локально: вход в аккаунт и сохранение сессии в базу.
-// `--role digest` – один проход сводки, его запускает CI по расписанию. Режим и период – Digest:Mode, Digest:PeriodDays.
+// `--role digest` – один проход сводки, его запускает бот через CI. Режим и период – Digest:Mode, Digest:PeriodDays.
+// `--role markread` – пометить прочитанным то, что было в сводке с кнопкой; набор отметок – MarkRead:Id.
 var builder = Host.CreateApplicationBuilder(args);
 var role = builder.Configuration["role"] ?? "digest";
-if (role is not ("login" or "digest"))
+if (role is not ("login" or "digest" or "markread"))
 {
     Console.Error.WriteLine(
-        $"Неизвестная роль '{role}'. Ожидается --role login или --role digest."
+        $"Неизвестная роль '{role}'. Ожидается --role login, digest или markread."
     );
     return 2;
 }
@@ -44,6 +45,10 @@ if (!replay)
     builder.Services.AddSingleton<ISessionStore, PostgresSessionStore>();
     builder.Services.AddSingleton<TelegramSession>();
     builder.Services.AddSingleton<TelegramReader>();
+    builder.Services.AddSingleton<ReadMarker>();
+    // Кнопку «Прочитать» принимает только бот, поэтому отметки нужны только при доставке ботом.
+    if (role == "markread" || (digestConfig.Delivery == DeliveryKind.Bot && !digestConfig.DryRun))
+        builder.Services.AddSingleton<IReadMarkStore, PostgresReadMarkStore>();
 }
 
 if (replay)
@@ -94,6 +99,26 @@ try
     {
         var me = await session!.ConnectAsync(interactive: true, Prompt, cts.Token);
         Console.WriteLine($"Вошли как {me} (id {me.id}). Сессия сохранена в базу.");
+    }
+    else if (role == "markread")
+    {
+        var id = builder.Configuration.GetValue<long?>("MarkRead:Id")
+            ?? throw new InvalidOperationException("Не задан MarkRead__Id.");
+        var marks = await host
+            .Services.GetRequiredService<IReadMarkStore>()
+            .LoadAsync(id, cts.Token);
+        var bot = host.Services.GetRequiredService<BotSink>();
+        if (marks is null)
+        {
+            await bot.SendAsync(["Сводка слишком старая, отметок уже нет."], null, cts.Token);
+            return 0;
+        }
+
+        await session!.ConnectAsync(interactive: false, prompt: null, cts.Token);
+        var marked = await host
+            .Services.GetRequiredService<ReadMarker>()
+            .MarkAsync(marks, cts.Token);
+        await bot.SendAsync([$"✅ Прочитано: чатов {marked}."], null, cts.Token);
     }
     else
     {

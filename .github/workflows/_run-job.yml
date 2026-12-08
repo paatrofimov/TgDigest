@@ -1,4 +1,4 @@
-# Builds the host, runs the tests and one `--role <job>` iteration. Called by digest.yml.
+# Builds the host, runs the tests and one `--role <job>` iteration. Called by digest.yml and markread.yml.
 name: run-job
 
 on:
@@ -22,6 +22,9 @@ on:
       send-empty:
         type: string
         default: "false"
+      marks-id:
+        type: string
+        default: ""
 
 jobs:
   run:
@@ -43,7 +46,8 @@ jobs:
           key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'NuGet.config') }}
           restore-keys: nuget-${{ runner.os }}-
 
-      # Includes ReadOnlyGuardTests: the run stops before touching the account if a mark-as-read call appears.
+      # Includes ReadOnlyGuardTests: the run stops before touching the account if a mark-as-read call appears
+      # anywhere but ReadMarker (the markread role).
       - name: Test
         run: dotnet test -c Release
 
@@ -68,5 +72,6 @@ jobs:
           Digest__PeriodDays: ${{ inputs.period-days }}
           Digest__SendEmpty: ${{ inputs.send-empty }}
           Digest__TimeZone: ${{ vars.DIGEST_TIME_ZONE || 'UTC' }}
+          MarkRead__Id: ${{ inputs.marks-id }}
           # DryRun prints the digest to stdout, i.e. into the job log - never on in CI.
           Digest__DryRun: "false"

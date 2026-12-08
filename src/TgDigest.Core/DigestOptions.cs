@@ -8,7 +8,7 @@ public enum DeliveryKind
 
 public enum DigestMode
 {
-    /// <summary>Только непрочитанное, не старше <see cref="DigestOptions.LookbackHours"/>.</summary>
+    /// <summary>Все непрочитанное, любой давности; на чат – не больше <see cref="DigestOptions.MaxMessagesPerChat"/> последних.</summary>
     Unread,
 
     /// <summary>Все сообщения за <see cref="DigestOptions.PeriodDays"/>, прочитанные и свои тоже.</summary>
@@ -29,8 +29,8 @@ public sealed class DigestOptions
 
     public string? ChatId { get; set; }
 
-    /// <summary>Замьюченные личные чаты и группы. На каналы не влияет: информационные каналы обычно замьючены.</summary>
-    public bool IncludeMuted { get; set; }
+    /// <summary>Замьюченные личные чаты и группы. На каналы не влияет: они берутся и замьюченными.</summary>
+    public bool IncludeMuted { get; set; } = true;
 
     public bool IncludeChannels { get; set; } = true;
 
@@ -46,8 +46,6 @@ public sealed class DigestOptions
 
     /// <summary>Лимит на чат в режиме <see cref="DigestMode.Period"/>: за неделю активный чат пишет больше.</summary>
     public int PeriodMaxMessagesPerChat { get; set; } = 500;
-
-    public int LookbackHours { get; set; } = 36;
 
     public bool SendEmpty { get; set; }
 
@@ -66,8 +64,9 @@ public sealed class DigestOptions
     /// <summary>IANA-зона для времени сообщений в запросе к модели, например <c>Europe/Moscow</c>.</summary>
     public string TimeZone { get; set; } = "UTC";
 
-    public DateTimeOffset Since(DateTimeOffset now) =>
-        Mode == DigestMode.Period ? now.AddDays(-PeriodDays) : now.AddHours(-LookbackHours);
+    /// <summary>Нижняя граница по дате; null – без границы (режим Unread).</summary>
+    public DateTimeOffset? Since(DateTimeOffset now) =>
+        Mode == DigestMode.Period ? now.AddDays(-PeriodDays) : null;
 
     public int MessageLimit =>
         Mode == DigestMode.Period ? PeriodMaxMessagesPerChat : MaxMessagesPerChat;

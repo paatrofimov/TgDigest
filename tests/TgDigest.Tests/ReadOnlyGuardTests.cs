@@ -6,6 +6,8 @@ namespace TgDigest.Tests;
 /// Сервис только читает. Messages_GetHistory прочитанность не меняет; меняют ее (или видимые другим счетчики)
 /// только явные вызовы ниже: прочитать историю, упоминания, реакции, ветку комментариев, засчитать просмотр
 /// поста или истории, снять отметку «непрочитано», выставить статус «в сети».
+/// Исключение – ReadMarker (роль markread, кнопка «Прочитать всё из сводки»): ему можно только ReadHistory
+/// и MarkDialogUnread, остальное запрещено и там.
 /// </summary>
 public class ReadOnlyGuardTests
 {
@@ -24,10 +26,17 @@ public class ReadOnlyGuardTests
         "UpdateStatus",
     ];
 
+    private static readonly string ReadMarkerFile = Path.Combine(
+        "TgDigest.Telegram",
+        "ReadMarker.cs"
+    );
+    private static readonly string[] AllowedInReadMarker = ["ReadHistory", "MarkDialogUnread"];
+
     [Test]
     public void Sources_never_call_mark_as_read_methods()
     {
         var src = Path.Combine(FindRepoRoot(), "src");
+        File.Exists(Path.Combine(src, ReadMarkerFile)).Should().BeTrue();
         var offenders = Directory
             .EnumerateFiles(src, "*.cs", SearchOption.AllDirectories)
             .Where(f =>
@@ -37,10 +46,13 @@ public class ReadOnlyGuardTests
             .Where(x =>
                 !x.line.TrimStart().StartsWith("//") && !x.line.TrimStart().StartsWith("///")
             )
+            .Select(x => (x.i, x.line, rel: Path.GetRelativePath(src, x.f)))
             .Where(x =>
-                Forbidden.Any(m => x.line.Contains(m + "(") || x.line.Contains(m + "Async("))
+                Forbidden
+                    .Where(m => x.rel != ReadMarkerFile || !AllowedInReadMarker.Contains(m))
+                    .Any(m => x.line.Contains(m + "(") || x.line.Contains(m + "Async("))
             )
-            .Select(x => $"{Path.GetRelativePath(src, x.f)}:{x.i + 1}")
+            .Select(x => $"{x.rel}:{x.i + 1}")
             .ToList();
 
         offenders.Should().BeEmpty();

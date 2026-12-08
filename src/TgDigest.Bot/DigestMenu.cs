@@ -16,8 +16,22 @@ public sealed record DigestRequest(int? PeriodDays)
         };
 }
 
+/// <summary>Tap on «Прочитать» under a digest: mark read what that digest covered.</summary>
+public sealed record ReadRequest(long MarksId);
+
 public static class DigestMenu
 {
+    /// <summary>The button is sent by the digest job (BotSink.ReadButtonData), not by this menu.</summary>
+    private const string ReadPrefix = "read:";
+
+    public static ReadRequest? ParseRead(string? data) =>
+        data is not null
+        && data.StartsWith(ReadPrefix, StringComparison.Ordinal)
+        && long.TryParse(data[ReadPrefix.Length..], out var id)
+        && id > 0
+            ? new ReadRequest(id)
+            : null;
+
     public const string Prompt = "Сводка Telegram. Что собрать?";
 
     private const string Prefix = "digest:";

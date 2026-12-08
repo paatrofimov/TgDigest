@@ -56,4 +56,33 @@ public class DigestMenuTests
             .Contain("mode", "Period")
             .And.Contain("period-days", "7");
     }
+
+    [Test]
+    public void Read_button_data_round_trips()
+    {
+        var data = TgDigest.Telegram.BotSink.ReadButtonData(5);
+
+        DigestMenu.ParseRead(data).Should().Be(new ReadRequest(5));
+        DigestMenu.Parse(data).Should().BeNull();
+    }
+
+    [TestCase(null)]
+    [TestCase("read:")]
+    [TestCase("read:0")]
+    [TestCase("read:-1")]
+    [TestCase("read:abc")]
+    [TestCase("digest:1")]
+    public void Unknown_read_data_is_ignored(string? data)
+    {
+        DigestMenu.ParseRead(data).Should().BeNull();
+    }
+
+    [Test]
+    public void Read_request_dispatches_marks_id()
+    {
+        WorkflowDispatcher
+            .Inputs(new ReadRequest(42))
+            .Should()
+            .Equal(new Dictionary<string, string> { ["marks-id"] = "42" });
+    }
 }

@@ -42,10 +42,22 @@ public class ChatSelectorTests
     public void Selects_chat_marked_unread() =>
         Selected(Chat(unread: 0, mark: true)).Should().BeTrue();
 
-    [TestCase(true, false)]
-    [TestCase(false, true)]
-    public void Skips_muted_and_archived_chats_by_default(bool muted, bool archived) =>
-        Selected(Chat(kind: ChatKind.Group, muted: muted, archived: archived)).Should().BeFalse();
+    [Test]
+    public void Includes_muted_chats_by_default() =>
+        Selected(Chat(kind: ChatKind.Group, muted: true)).Should().BeTrue();
+
+    [Test]
+    public void Muted_chats_can_be_switched_off() =>
+        Selected(
+                Chat(kind: ChatKind.Group, muted: true),
+                new DigestOptions { IncludeMuted = false }
+            )
+            .Should()
+            .BeFalse();
+
+    [Test]
+    public void Skips_archived_chats_by_default() =>
+        Selected(Chat(kind: ChatKind.Group, archived: true)).Should().BeFalse();
 
     [Test]
     public void Includes_channels_by_default_even_when_muted() =>

@@ -6,8 +6,8 @@ using TL;
 namespace TgDigest.Telegram;
 
 /// <summary>
-/// Только чтение: Messages_GetHistory не меняет счетчики непрочитанного. Методы *_ReadHistory здесь запрещены,
-/// это проверяет тест ReadOnlyGuardTests.
+/// Только чтение: Messages_GetHistory не меняет счетчики непрочитанного. Пометить прочитанным может только
+/// <see cref="ReadMarker"/> по кнопке владельца, это проверяет тест ReadOnlyGuardTests.
 /// </summary>
 public sealed class TelegramReader(
     TelegramSession session,
@@ -70,7 +70,15 @@ public sealed class TelegramReader(
                 candidate.Kind,
                 messages.Count
             );
-            result.Add(new ChatHistory(candidate.Id, candidate.Title, candidate.Kind, messages));
+            result.Add(
+                new ChatHistory(
+                    candidate.Id,
+                    candidate.Title,
+                    candidate.Kind,
+                    messages,
+                    dialog.top_message
+                )
+            );
             // Последовательно и с паузой, чтобы не выглядеть для Telegram как парсер.
             await Task.Delay(Random.Shared.Next(300, 500), ct);
         }
@@ -82,7 +90,7 @@ public sealed class TelegramReader(
         Dialog dialog,
         IPeerInfo peer,
         Dictionary<long, User> knownUsers,
-        DateTimeOffset since,
+        DateTimeOffset? since,
         DigestOptions opts
     )
     {
@@ -122,7 +130,7 @@ public sealed class TelegramReader(
                 offsetId = item.ID;
                 if (item is not Message m)
                     continue;
-                if (m.date < since)
+                if (since is { } from && m.date < from)
                 {
                     tooOld = true;
                     break;

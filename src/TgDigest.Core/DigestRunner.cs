@@ -4,14 +4,16 @@ using Microsoft.Extensions.Options;
 namespace TgDigest.Core;
 
 /// <summary>
-/// Один проход роли digest. В лог пишутся только счетчики и id чатов: названия и тексты попали бы в логи CI.
+/// Один проход роли digest. В лог пишутся только счетчики: названия и тексты попали бы в публичные логи CI.
 /// </summary>
+/// <param name="readMarks">Есть только при доставке ботом: кнопка «Прочитать» бывает только там.</param>
 public sealed class DigestRunner(
     ITelegramReader reader,
     ISummarizer summarizer,
     IDigestSink sink,
     IOptions<DigestOptions> options,
-    ILogger<DigestRunner> log
+    ILogger<DigestRunner> log,
+    IReadMarkStore? readMarks = null
 )
 {
     public const int MaxParallelSummaries = 4;
@@ -29,13 +31,19 @@ public sealed class DigestRunner(
         if (chats.Count == 0)
         {
             if (options.Value.SendEmpty || options.Value.DryRun)
-                await DeliverAsync([DigestFormatter.EmptyText], ct);
+                await sink.SendAsync([DigestFormatter.EmptyText], readMarksId: null, ct);
             return;
         }
 
         var summaries = await SummarizeAllAsync(chats, ct);
         var parts = DigestFormatter.Build(summaries, options.Value.Title);
-        await DeliverAsync(parts, ct);
+        var marks = chats
+            .Where(c => c.ReadUpTo > 0)
+            .Select(c => new ReadMark(c.Id, c.ReadUpTo))
+            .ToList();
+        long? marksId =
+            readMarks is not null && marks.Count > 0 ? await readMarks.SaveAsync(marks, ct) : null;
+        await sink.SendAsync(parts, marksId, ct);
         log.LogInformation(
             "Сводка отправлена: частей {Parts}, требуют ответа {NeedsReply}",
             parts.Count,
@@ -78,15 +86,12 @@ public sealed class DigestRunner(
         });
         return await Task.WhenAll(tasks);
     }
-
-    private Task DeliverAsync(IReadOnlyList<string> parts, CancellationToken ct) =>
-        sink.SendAsync(parts, ct);
 }
 
 /// <summary>Доставка для DryRun: печать в stdout. В CI stdout попадает в лог, поэтому только локально.</summary>
 public sealed class ConsoleSink : IDigestSink
 {
-    public Task SendAsync(IReadOnlyList<string> parts, CancellationToken ct)
+    public Task SendAsync(IReadOnlyList<string> parts, long? readMarksId, CancellationToken ct)
     {
         foreach (var part in parts)
             Console.WriteLine(part + "\n----");

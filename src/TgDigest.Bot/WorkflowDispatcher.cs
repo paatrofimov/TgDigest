@@ -4,7 +4,7 @@ using Microsoft.Extensions.Options;
 
 namespace TgDigest.Bot;
 
-/// <summary>Starts <c>digest.yml</c> through the GitHub <c>workflow_dispatch</c> API.</summary>
+/// <summary>Starts the digest and markread workflows through the GitHub <c>workflow_dispatch</c> API.</summary>
 public sealed class WorkflowDispatcher(
     IHttpClientFactory httpFactory,
     IOptions<GitHubDispatchOptions> options,
@@ -13,51 +13,11 @@ public sealed class WorkflowDispatcher(
 {
     public const string HttpClientName = "github";
 
-    public async Task<bool> DispatchAsync(DigestRequest request, CancellationToken ct)
-    {
-        var opts = options.Value;
+    public Task<bool> DispatchAsync(DigestRequest request, CancellationToken ct) =>
+        SendAsync(options.Value.Workflow, Inputs(request), ct);
 
-        using var message = new HttpRequestMessage(
-            HttpMethod.Post,
-            $"https://api.github.com/repos/{opts.Repository}/actions/workflows/{opts.Workflow}/dispatches"
-        );
-
-        message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", opts.Token);
-        message.Headers.Accept.ParseAdd("application/vnd.github+json");
-        message.Headers.UserAgent.ParseAdd("TgDigest");
-        message.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
-        message.Content = JsonContent.Create(new { @ref = opts.Ref, inputs = Inputs(request) });
-
-        try
-        {
-            using var response = await httpFactory
-                .CreateClient(HttpClientName)
-                .SendAsync(message, ct);
-
-            if (response.IsSuccessStatusCode)
-            {
-                log.LogInformation(
-                    "Сводка запущена: {Mode}, {Days} дн.",
-                    request.Mode,
-                    request.PeriodDays
-                );
-                return true;
-            }
-
-            var body = await response.Content.ReadAsStringAsync(ct);
-            log.LogWarning(
-                "GitHub не запустил сводку: {Status} {Body}",
-                (int)response.StatusCode,
-                body
-            );
-            return false;
-        }
-        catch (HttpRequestException ex)
-        {
-            log.LogWarning(ex, "GitHub не запустил сводку");
-            return false;
-        }
-    }
+    public Task<bool> DispatchAsync(ReadRequest request, CancellationToken ct) =>
+        SendAsync(options.Value.MarkReadWorkflow, Inputs(request), ct);
 
     /// <summary>
     /// Values are strings: the dispatch API rejects numbers. The digest goes back to the bot chat whatever
@@ -71,4 +31,54 @@ public sealed class WorkflowDispatcher(
             ["delivery"] = "Bot",
             ["send-empty"] = "true",
         };
+
+    public static Dictionary<string, string> Inputs(ReadRequest request) =>
+        new() { ["marks-id"] = request.MarksId.ToString() };
+
+    private async Task<bool> SendAsync(
+        string workflow,
+        Dictionary<string, string> inputs,
+        CancellationToken ct
+    )
+    {
+        var opts = options.Value;
+
+        using var message = new HttpRequestMessage(
+            HttpMethod.Post,
+            $"https://api.github.com/repos/{opts.Repository}/actions/workflows/{workflow}/dispatches"
+        );
+
+        message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", opts.Token);
+        message.Headers.Accept.ParseAdd("application/vnd.github+json");
+        message.Headers.UserAgent.ParseAdd("TgDigest");
+        message.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
+        message.Content = JsonContent.Create(new { @ref = opts.Ref, inputs });
+
+        try
+        {
+            using var response = await httpFactory
+                .CreateClient(HttpClientName)
+                .SendAsync(message, ct);
+
+            if (response.IsSuccessStatusCode)
+            {
+                log.LogInformation("Запущен {Workflow}", workflow);
+                return true;
+            }
+
+            var body = await response.Content.ReadAsStringAsync(ct);
+            log.LogWarning(
+                "GitHub не запустил {Workflow}: {Status} {Body}",
+                workflow,
+                (int)response.StatusCode,
+                body
+            );
+            return false;
+        }
+        catch (HttpRequestException ex)
+        {
+            log.LogWarning(ex, "GitHub не запустил {Workflow}", workflow);
+            return false;
+        }
+    }
 }

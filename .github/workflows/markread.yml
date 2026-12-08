@@ -1,0 +1,24 @@
+name: markread
+
+on:
+  # Started by the bot when the owner taps «Прочитать всё из сводки» under a digest.
+  workflow_dispatch:
+    inputs:
+      marks-id:
+        description: "Read marks saved with that digest (tg_read_marks.id)"
+        required: true
+
+# Same group as digest.yml: both use one Telegram session, which must not connect twice at once.
+concurrency:
+  group: digest
+  cancel-in-progress: false
+
+jobs:
+  markread:
+    uses: ./.github/workflows/_run-job.yml
+    with:
+      role: markread
+      timeout-minutes: 10
+      marks-id: ${{ inputs.marks-id }}
+      delivery: Bot
+    secrets: inherit

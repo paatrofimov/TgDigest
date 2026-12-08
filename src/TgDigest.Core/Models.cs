@@ -32,15 +32,21 @@ public sealed record ChatMessage(
 );
 
 /// <param name="Messages">От старых к новым.</param>
+/// <param name="ReadUpTo">Id последнего сообщения чата на момент чтения: до него кнопка «Прочитать» помечает чат
+/// прочитанным, а пришедшее после сводки остается непрочитанным. 0 – неизвестно (старый дамп).</param>
 public sealed record ChatHistory(
     long Id,
     string Title,
     ChatKind Kind,
-    IReadOnlyList<ChatMessage> Messages
+    IReadOnlyList<ChatMessage> Messages,
+    int ReadUpTo = 0
 )
 {
     public DateTimeOffset LastMessageAt =>
         Messages.Count == 0 ? DateTimeOffset.MinValue : Messages[^1].Date;
 }
+
+/// <summary>Докуда пометить чат прочитанным по кнопке под сводкой.</summary>
+public sealed record ReadMark(long ChatId, int UpTo);
 
 public sealed record ChatSummary(ChatHistory Chat, string Summary, bool NeedsReply, string? Why);

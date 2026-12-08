@@ -22,7 +22,8 @@ public sealed class BotUpdateHandler(
 
         if (update.CallbackQuery is { } callback)
         {
-            if (callback.From.Id != owner)
+            // И нажал владелец, и кнопка в личном чате с ним: бота могли добавить в группу.
+            if (callback.From.Id != owner || callback.Message?.Chat.Id != owner)
             {
                 log.LogInformation("Нажатие не от владельца пропущено");
                 return;
@@ -34,7 +35,7 @@ public sealed class BotUpdateHandler(
 
         if (update.Message is { } message)
         {
-            if (message.Chat.Id != owner)
+            if (message.Chat.Id != owner || message.From?.Id != owner)
             {
                 log.LogInformation("Сообщение не от владельца пропущено");
                 return;
@@ -51,6 +52,12 @@ public sealed class BotUpdateHandler(
 
     private async Task HandleTapAsync(CallbackQuery callback, CancellationToken ct)
     {
+        if (DigestMenu.ParseRead(callback.Data) is { } read)
+        {
+            await HandleReadAsync(callback, read, ct);
+            return;
+        }
+
         var request = DigestMenu.Parse(callback.Data);
 
         if (request is null)
@@ -94,6 +101,25 @@ public sealed class BotUpdateHandler(
                 cancellationToken: ct
             );
         }
+    }
+
+    private async Task HandleReadAsync(
+        CallbackQuery callback,
+        ReadRequest read,
+        CancellationToken ct
+    )
+    {
+        var started = await dispatcher.DispatchAsync(read, ct);
+
+        await bot.AnswerCallbackQuery(
+            callback.Id,
+            started ? "Помечаю прочитанным…" : "Не удалось запустить, попробуй еще раз",
+            cancellationToken: ct
+        );
+
+        // Кнопку убираем, чтобы не нажать дважды; текст сводки остается.
+        if (started && callback.Message is { } digest)
+            await bot.EditMessageReplyMarkup(digest.Chat.Id, digest.Id, cancellationToken: ct);
     }
 
     private bool TryStartCooldown()

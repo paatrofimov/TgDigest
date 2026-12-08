@@ -74,12 +74,68 @@ public class DigestRunnerTests
         sink.Parts.Should().HaveCount(expectedParts);
     }
 
+    [Test]
+    public async Task Read_marks_are_saved_and_passed_to_the_sink()
+    {
+        var sink = new FakeSink();
+        var store = new FakeMarkStore();
+        var chat = new ChatHistory(
+            7,
+            "t",
+            ChatKind.Group,
+            [new ChatMessage(1, DateTimeOffset.UtcNow, "A", "t", false)],
+            ReadUpTo: 15
+        );
+
+        await Runner([chat], sink, new CapturingLogger<DigestRunner>(), new DigestOptions(), store)
+            .RunAsync(CancellationToken.None);
+
+        store.Saved.Should().Equal(new ReadMark(7, 15));
+        sink.MarksId.Should().Be(FakeMarkStore.Id);
+    }
+
+    [Test]
+    public async Task Without_mark_store_the_digest_has_no_read_button()
+    {
+        var sink = new FakeSink();
+        var chat = new ChatHistory(
+            7,
+            "t",
+            ChatKind.Group,
+            [new ChatMessage(1, DateTimeOffset.UtcNow, "A", "t", false)],
+            ReadUpTo: 15
+        );
+
+        await Runner([chat], sink, new CapturingLogger<DigestRunner>(), new DigestOptions())
+            .RunAsync(CancellationToken.None);
+
+        sink.MarksId.Should().BeNull();
+    }
+
     private static DigestRunner Runner(
         IReadOnlyList<ChatHistory> chats,
         FakeSink sink,
         ILogger<DigestRunner> log,
-        DigestOptions options
-    ) => new(new FakeReader(chats), new FakeSummarizer(), sink, Options.Create(options), log);
+        DigestOptions options,
+        IReadMarkStore? marks = null
+    ) =>
+        new(new FakeReader(chats), new FakeSummarizer(), sink, Options.Create(options), log, marks);
+
+    private sealed class FakeMarkStore : IReadMarkStore
+    {
+        public const long Id = 99;
+
+        public List<ReadMark> Saved { get; } = [];
+
+        public Task<long> SaveAsync(IReadOnlyList<ReadMark> marks, CancellationToken ct)
+        {
+            Saved.AddRange(marks);
+            return Task.FromResult(Id);
+        }
+
+        public Task<IReadOnlyList<ReadMark>?> LoadAsync(long id, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<ReadMark>?>(Saved);
+    }
 
     private sealed class FakeReader(IReadOnlyList<ChatHistory> chats) : ITelegramReader
     {
@@ -99,9 +155,12 @@ public class DigestRunnerTests
     {
         public List<string> Parts { get; } = [];
 
-        public Task SendAsync(IReadOnlyList<string> parts, CancellationToken ct)
+        public long? MarksId { get; private set; }
+
+        public Task SendAsync(IReadOnlyList<string> parts, long? readMarksId, CancellationToken ct)
         {
             Parts.AddRange(parts);
+            MarksId = readMarksId;
             return Task.CompletedTask;
         }
     }

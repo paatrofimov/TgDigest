@@ -33,5 +33,7 @@ public sealed class GitHubDispatchOptions
 
     public string Workflow { get; set; } = "digest.yml";
 
+    public string MarkReadWorkflow { get; set; } = "markread.yml";
+
     public string Ref { get; set; } = "main";
 }
