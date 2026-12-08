@@ -64,7 +64,7 @@ jobs:
           Telegram__ApiHash: ${{ secrets.TG_API_HASH }}
           ConnectionStrings__Postgres: ${{ secrets.POSTGRES }}
           Claude__ApiKey: ${{ secrets.CLAUDE_API_KEY }}
-          Claude__Model: ${{ vars.CLAUDE_MODEL || 'claude-sonnet-5-5' }}
+          Claude__Model: ${{ vars.CLAUDE_MODEL || 'claude-opus-5-5' }}
           Digest__Delivery: ${{ inputs.delivery || vars.DIGEST_DELIVERY || 'SavedMessages' }}
           Digest__BotToken: ${{ secrets.DIGEST_BOT_TOKEN }}
           Digest__ChatId: ${{ secrets.DIGEST_CHAT_ID }}

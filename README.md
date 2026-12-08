@@ -68,7 +68,7 @@ Claude API в 1–3 строки «что там важного» и присы�
 |---|---|
 | Язык | C# 13, .NET 9 |
 | Telegram | WTelegramClient (MTProto) для чтения, `Telegram.Bot` для бота на ASP.NET Core minimal API |
-| Модель | Claude Messages API, `claude-sonnet-5-5` по умолчанию |
+| Модель | Claude Messages API, `claude-opus-5-5` с `effort: high` по умолчанию; модель меняется переменной `CLAUDE_MODEL` |
 | Данные | PostgreSQL (Neon): сессия Telegram и отметки «до какого сообщения прочитать»; переписка нигде не хранится |
 | Тесты | NUnit, FluentAssertions |
 

@@ -70,10 +70,11 @@ builder
     .Services.AddHttpClient<ISummarizer, ClaudeSummarizer>()
     .AddStandardResilienceHandler(o =>
     {
-        // Ответ модели идет дольше стандартных 10 секунд на попытку.
-        o.AttemptTimeout.Timeout = TimeSpan.FromSeconds(120);
-        o.TotalRequestTimeout.Timeout = TimeSpan.FromMinutes(6);
-        o.CircuitBreaker.SamplingDuration = TimeSpan.FromMinutes(5);
+        // Ответ Opus с effort high идет минутами, а не стандартные 10 секунд на попытку.
+        // SamplingDuration обязан быть не меньше двух AttemptTimeout, иначе опции не пройдут валидацию.
+        o.AttemptTimeout.Timeout = TimeSpan.FromMinutes(5);
+        o.TotalRequestTimeout.Timeout = TimeSpan.FromMinutes(12);
+        o.CircuitBreaker.SamplingDuration = TimeSpan.FromMinutes(10);
     });
 builder.Services.AddHttpClient<BotSink>().AddStandardResilienceHandler();
 

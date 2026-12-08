@@ -13,16 +13,16 @@ public sealed class ClaudeOptions
 
     public string ApiKey { get; set; } = "";
 
-    public string Model { get; set; } = "claude-sonnet-5-5";
-
-    /// <summary>Включает и рассуждения модели: на текущих моделях они идут в этот же лимит.</summary>
-    public int MaxTokens { get; set; } = 4096;
+    public string Model { get; set; } = "claude-opus-5-5";
 
     /// <summary>
-    /// <c>output_config.effort</c>: low/medium/high. Рассуждения на текущих моделях не выключаются,
-    /// а для пересказа чата глубокие не нужны – low экономит токены выхода.
+    /// Включает и рассуждения модели: на текущих моделях они идут в этот же лимит. При effort high
+    /// рассуждения длинные, с маленьким лимитом ответ обрывается до текста.
     /// </summary>
-    public string Effort { get; set; } = "low";
+    public int MaxTokens { get; set; } = 16000;
+
+    /// <summary><c>output_config.effort</c>: low/medium/high. High – самое внимательное чтение, но дороже и дольше.</summary>
+    public string Effort { get; set; } = "high";
 
     /// <summary>Бюджет текста чата на один запрос, в символах. Длиннее – саммари по кускам, затем саммари саммари.</summary>
     public int MaxCharsPerRequest { get; set; } = 60_000;
