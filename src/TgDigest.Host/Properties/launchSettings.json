@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "TgDigest.Host": {
+      "commandName": "Project",
+      "environmentVariables": {
+        "DOTNET_ENVIRONMENT": "Development"
+      }
+    }
+  }
+}

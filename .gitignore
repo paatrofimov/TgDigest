@@ -1,0 +1,15 @@
+bin/
+obj/
+.vs/
+.idea/
+*.user
+
+*.db
+*.db-shm
+*.db-wal
+
+appsettings.*.Local.json
+*.local.json
+.env
+# Local chat dumps for prompt tuning (Digest:DumpPath) - they hold private message texts.
+*.dump.json

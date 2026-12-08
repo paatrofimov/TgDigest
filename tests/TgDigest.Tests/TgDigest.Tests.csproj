@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" Version="6.0.4" />
+    <PackageReference Include="FluentAssertions" Version="8.10.0" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.0" />
+    <PackageReference Include="NUnit" Version="4.3.2" />
+    <PackageReference Include="NUnit.Analyzers" Version="4.7.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="5.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="NUnit.Framework" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\TgDigest.Core\TgDigest.Core.csproj" />
+    <ProjectReference Include="..\..\src\TgDigest.Claude\TgDigest.Claude.csproj" />
+    <ProjectReference Include="..\..\src\TgDigest.Telegram\TgDigest.Telegram.csproj" />
+    <ProjectReference Include="..\..\src\TgDigest.Bot\TgDigest.Bot.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,51 @@
+using Telegram.Bot.Types.ReplyMarkups;
+
+namespace TgDigest.Bot;
+
+/// <summary>What one button asks for: <c>PeriodDays</c> is null for the unread-only digest.</summary>
+public sealed record DigestRequest(int? PeriodDays)
+{
+    public string Mode => PeriodDays is null ? "Unread" : "Period";
+
+    public string Label =>
+        PeriodDays switch
+        {
+            null => "непрочитанное",
+            1 => "за 1 день",
+            _ => $"за {PeriodDays} дн.",
+        };
+}
+
+public static class DigestMenu
+{
+    public const string Prompt = "Сводка Telegram. Что собрать?";
+
+    private const string Prefix = "digest:";
+    private const string Unread = "unread";
+
+    public static readonly IReadOnlyList<int> Periods = [1, 3, 7];
+
+    public static InlineKeyboardMarkup Keyboard() =>
+        new([
+            [InlineKeyboardButton.WithCallbackData("📬 Непрочитанное", Prefix + Unread)],
+            Periods
+                .Select(days => InlineKeyboardButton.WithCallbackData($"{days} дн.", Prefix + days))
+                .ToArray(),
+        ]);
+
+    /// <summary>Null for data the menu never produces, e.g. a button of an older version of the bot.</summary>
+    public static DigestRequest? Parse(string? data)
+    {
+        if (data is null || !data.StartsWith(Prefix, StringComparison.Ordinal))
+            return null;
+
+        var value = data[Prefix.Length..];
+
+        if (value == Unread)
+            return new DigestRequest(null);
+
+        return int.TryParse(value, out var days) && Periods.Contains(days)
+            ? new DigestRequest(days)
+            : null;
+    }
+}

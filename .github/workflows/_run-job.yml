@@ -1,0 +1,72 @@
+# Builds the host, runs the tests and one `--role <job>` iteration. Called by digest.yml.
+name: run-job
+
+on:
+  workflow_call:
+    inputs:
+      role:
+        type: string
+        required: true
+      timeout-minutes:
+        type: number
+        default: 15
+      mode:
+        type: string
+        default: Unread
+      period-days:
+        type: number
+        default: 3
+      delivery:
+        type: string
+        default: ""
+      send-empty:
+        type: string
+        default: "false"
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    env:
+      DOTNET_NOLOGO: "1"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'NuGet.config') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      # Includes ReadOnlyGuardTests: the run stops before touching the account if a mark-as-read call appears.
+      - name: Test
+        run: dotnet test -c Release
+
+      - name: Build
+        run: dotnet publish src/TgDigest.Host -c Release -o out
+
+      - name: Run ${{ inputs.role }}
+        working-directory: out
+        # exec: dotnet replaces the shell, so a cancel or the job timeout reaches it as SIGTERM and the session is saved.
+        run: exec dotnet TgDigest.Host.dll --role ${{ inputs.role }}
+        env:
+          DOTNET_ENVIRONMENT: Production
+          Telegram__ApiId: ${{ secrets.TG_API_ID }}
+          Telegram__ApiHash: ${{ secrets.TG_API_HASH }}
+          ConnectionStrings__Postgres: ${{ secrets.POSTGRES }}
+          Claude__ApiKey: ${{ secrets.CLAUDE_API_KEY }}
+          Claude__Model: ${{ vars.CLAUDE_MODEL || 'claude-sonnet-5-5' }}
+          Digest__Delivery: ${{ inputs.delivery || vars.DIGEST_DELIVERY || 'SavedMessages' }}
+          Digest__BotToken: ${{ secrets.DIGEST_BOT_TOKEN }}
+          Digest__ChatId: ${{ secrets.DIGEST_CHAT_ID }}
+          Digest__Mode: ${{ inputs.mode }}
+          Digest__PeriodDays: ${{ inputs.period-days }}
+          Digest__SendEmpty: ${{ inputs.send-empty }}
+          Digest__TimeZone: ${{ vars.DIGEST_TIME_ZONE || 'UTC' }}
+          # DryRun prints the digest to stdout, i.e. into the job log - never on in CI.
+          Digest__DryRun: "false"

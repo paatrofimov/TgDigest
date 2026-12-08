@@ -1,0 +1,37 @@
+name: digest
+
+on:
+  # Started on demand: the bot's buttons dispatch it (src/TgDigest.Bot), or "Run workflow" in the Actions tab.
+  # No `schedule:` - GitHub fires it late and irregularly; for a daily digest add a cron-job.org dispatch instead.
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Unread - only unread messages; Period - everything for period-days"
+        type: choice
+        options: [Unread, Period]
+        default: Unread
+      period-days:
+        description: "Days covered in Period mode"
+        default: "3"
+      delivery:
+        description: "SavedMessages or Bot; empty - the DIGEST_DELIVERY variable"
+        default: ""
+      send-empty:
+        description: "Send 'nothing new' instead of staying silent"
+        default: "false"
+
+concurrency:
+  group: digest
+  cancel-in-progress: false
+
+jobs:
+  digest:
+    uses: ./.github/workflows/_run-job.yml
+    with:
+      role: digest
+      timeout-minutes: 15
+      mode: ${{ inputs.mode || 'Unread' }}
+      period-days: ${{ fromJSON(inputs.period-days || '3') }}
+      delivery: ${{ inputs.delivery }}
+      send-empty: ${{ inputs.send-empty || 'false' }}
+    secrets: inherit
