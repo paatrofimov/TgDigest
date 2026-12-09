@@ -42,23 +42,14 @@ public sealed class ClaudeSummarizer(
     public async Task<ChatSummary> SummarizeAsync(ChatHistory chat, CancellationToken ct)
     {
         var digest = digestOptions.Value;
-        var zone = ResolveZone(digest.TimeZone);
         var scope = ScopeOf(digest);
-        var chunks = MessageChunker.Chunk(chat.Messages, zone, options.Value.MaxCharsPerRequest);
-        if (chunks.Count <= 1)
-            return ToSummary(
-                chat,
-                await AskAsync(BuildInput(chat, chunks.FirstOrDefault() ?? "", scope), ct)
-            );
+        var inputs = FirstPassInputs(chat, digest, options.Value.MaxCharsPerRequest);
+        if (inputs.Count == 1)
+            return ToSummary(chat, await AskAsync(inputs[0], ct));
 
         var partials = new List<ClaudeVerdict>();
-        for (var i = 0; i < chunks.Count; i++)
-            partials.Add(
-                await AskAsync(
-                    BuildInput(chat, chunks[i], scope, $"часть {i + 1} из {chunks.Count}"),
-                    ct
-                )
-            );
+        foreach (var input in inputs)
+            partials.Add(await AskAsync(input, ct));
 
         var combined = string.Join(
             "\n",
@@ -88,6 +79,30 @@ public sealed class ClaudeSummarizer(
         return text.Length > 0
             ? text
             : throw new InvalidOperationException($"Пустой файл промпта: {full}");
+    }
+
+    /// <summary>
+    /// Возвращает запросы первого прохода по чату: один, если чат влезает в лимит, иначе по запросу на кусок.
+    /// </summary>
+    /// <remarks>Для нескольких кусков после них идет еще один запрос, сводящий ответы частей.</remarks>
+    public static IReadOnlyList<string> FirstPassInputs(
+        ChatHistory chat,
+        DigestOptions digest,
+        int maxCharsPerRequest
+    )
+    {
+        var scope = ScopeOf(digest);
+        var chunks = MessageChunker.Chunk(
+            chat.Messages,
+            ResolveZone(digest.TimeZone),
+            maxCharsPerRequest
+        );
+        if (chunks.Count <= 1)
+            return [BuildInput(chat, chunks.FirstOrDefault() ?? "", scope)];
+
+        return chunks
+            .Select((c, i) => BuildInput(chat, c, scope, $"часть {i + 1} из {chunks.Count}"))
+            .ToList();
     }
 
     public static string ScopeOf(DigestOptions digest) =>

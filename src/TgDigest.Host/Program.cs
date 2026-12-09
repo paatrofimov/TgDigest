@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Microsoft.Extensions.Http.Resilience;
+using Microsoft.Extensions.Options;
 using Npgsql;
 using TgDigest.Claude;
 using TgDigest.Core;
@@ -9,12 +10,13 @@ using TgDigest.Telegram;
 // `--role login` – один раз локально: вход в аккаунт и сохранение сессии в базу.
 // `--role digest` – один проход сводки, его запускает бот через CI. Режим и период – Digest:Mode, Digest:PeriodDays.
 // `--role markread` – пометить прочитанным то, что было в сводке с кнопкой; набор отметок – MarkRead:Id.
+// `--role stats` – только локально: объем входа сводки по режимам, без генерации и без текстов в выводе.
 var builder = Host.CreateApplicationBuilder(args);
 var role = builder.Configuration["role"] ?? "digest";
-if (role is not ("login" or "digest" or "markread"))
+if (role is not ("login" or "digest" or "markread" or "stats"))
 {
     Console.Error.WriteLine(
-        $"Неизвестная роль '{role}'. Ожидается --role login, digest или markread."
+        $"Неизвестная роль '{role}'. Ожидается --role login, digest, markread или stats."
     );
     return 2;
 }
@@ -77,6 +79,7 @@ builder
         o.CircuitBreaker.SamplingDuration = TimeSpan.FromMinutes(10);
     });
 builder.Services.AddHttpClient<BotSink>().AddStandardResilienceHandler();
+builder.Services.AddHttpClient<InputMeter>().AddStandardResilienceHandler();
 
 if (replay || digestConfig.DryRun)
     builder.Services.AddSingleton<IDigestSink, ConsoleSink>();
@@ -121,6 +124,11 @@ try
             .MarkAsync(marks, cts.Token);
         await bot.SendAsync([$"✅ Прочитано: чатов {marked}."], null, cts.Token);
     }
+    else if (role == "stats")
+    {
+        await session!.ConnectAsync(interactive: false, prompt: null, cts.Token);
+        await PrintStatsAsync(host.Services, session, digestConfig, cts.Token);
+    }
     else
     {
         if (session is not null)
@@ -153,6 +161,49 @@ finally
         await session.FlushAsync(CancellationToken.None);
         await session.DisposeAsync();
     }
+}
+
+// Тот же отбор чатов и те же запросы, что у сводки, но в вывод идут только числа: без названий и текстов.
+static async Task PrintStatsAsync(
+    IServiceProvider services,
+    TelegramSession session,
+    DigestOptions config,
+    CancellationToken ct
+)
+{
+    var meter = services.GetRequiredService<InputMeter>();
+    var modes = new (string Name, DigestMode Mode, int Days)[]
+    {
+        ("Непрочитанное", DigestMode.Unread, config.PeriodDays),
+        ("1 день", DigestMode.Period, 1),
+        ("3 дня", DigestMode.Period, 3),
+    };
+    var rows = new List<InputStats>();
+    foreach (var (name, mode, days) in modes)
+    {
+        var digest = services
+            .GetRequiredService<IConfiguration>()
+            .GetSection(DigestOptions.SectionName)
+            .Get<DigestOptions>()
+            ?? new DigestOptions();
+        digest.Mode = mode;
+        digest.PeriodDays = days;
+        var reader = new TelegramReader(
+            session,
+            Options.Create(digest),
+            TimeProvider.System,
+            services.GetRequiredService<ILogger<TelegramReader>>()
+        );
+        var chats = await reader.ReadAsync(ct);
+        rows.Add(await meter.MeasureAsync(name, chats, digest, ct));
+    }
+
+    Console.WriteLine();
+    Console.WriteLine("Режим          | Чатов | Сообщений | Запросов | Символов  | Токенов входа");
+    foreach (var r in rows)
+        Console.WriteLine(
+            $"{r.Mode, -14} | {r.Chats, 5} | {r.Messages, 9} | {r.Requests, 8} | {r.Chars, 9} | {r.Tokens?.ToString() ?? "нет ключа Claude"}"
+        );
 }
 
 void Cancel(PosixSignalContext context)

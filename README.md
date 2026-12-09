@@ -91,6 +91,9 @@ Claude API в 1–3 строки «что там важного» и присы�
    с `:` вместо `__`.
 4. Войти: `dotnet run --project src/TgDigest.Host -- --role login`, ввести номер, код и пароль 2FA. Сессия сохранится в базу.
 5. Проверить: `dotnet run --project src/TgDigest.Host -- --role digest --Digest:DryRun=true` печатает сводку в консоль.
+   Узнать объем своих чатов без расходов на модель: `dotnet run --project src/TgDigest.Host -- --role stats`.
+   Печатает по режимам «Непрочитанное», «1 день» и «3 дня» число чатов, сообщений, запросов и токенов входа
+   (токены считает бесплатный эндпоинт count_tokens, если задан ключ Claude). Названия и тексты не печатает.
 6. В репо на GitHub завести секреты `TG_API_ID`, `TG_API_HASH`, `POSTGRES`, `CLAUDE_API_KEY`, `DIGEST_BOT_TOKEN`,
    `DIGEST_CHAT_ID` (твой user id). По желанию добавить переменную `DIGEST_TIME_ZONE`, например `Europe/Moscow`.
 7. Развернуть бота в Cloud Run из `Dockerfile` с переменными `Bot__Token`, `Bot__OwnerChatId`, `Bot__WebhookSecret`
